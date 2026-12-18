@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">DeckFlow</string>
+    <string name="import_media">Import Audio / Video</string>
+    <string name="analyzing_track">Analyzing BPM, Key &amp; Beatgrid…</string>
+    <string name="empty_playlist_hint">No crates yet. Create a crate or queue tracks into Automix.</string>
+    <string name="empty_mixes_hint">Hit REC on the master bar to capture your live DJ mix as a WAV file and save your setlist.</string>
+</resources>

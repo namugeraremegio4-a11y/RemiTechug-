@@ -1,0 +1,6 @@
+{
+  "name": "DeckFlow",
+  "description": "Four-deck pro DJ and video mixing studio with real-time DSP filters, stem isolation, beat sync, audio analysis, and cloud library sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

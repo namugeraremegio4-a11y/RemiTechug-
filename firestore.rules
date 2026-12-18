@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helper Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidTrack(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.artist is string && data.artist.size() <= 120 &&
+             data.genre is string && data.genre.size() <= 60 &&
+             data.sourceType in ['BUILTIN_STEM', 'LOCAL_AUDIO', 'LOCAL_VIDEO'] &&
+             (!('mediaUri' in data) || data.mediaUri == null || (data.mediaUri is string && data.mediaUri.size() <= 1024)) &&
+             (!('builtinAssetId' in data) || data.builtinAssetId == null || (data.builtinAssetId is string && data.builtinAssetId.size() <= 64)) &&
+             data.artworkKey is string && data.artworkKey.size() <= 64 &&
+             data.vjPreset is string && data.vjPreset.size() <= 40 &&
+             data.durationMs is int && data.durationMs >= 1000 && data.durationMs <= 36000000 &&
+             data.bpm is number && data.bpm >= 40.0 && data.bpm <= 240.0 &&
+             data.musicalKey is string && data.musicalKey.size() >= 1 && data.musicalKey.size() <= 24 &&
+             data.camelotCode is string && data.camelotCode.size() >= 2 && data.camelotCode.size() <= 4 &&
+             data.beatGridOffsetMs is int && data.beatGridOffsetMs >= 0 && data.beatGridOffsetMs <= 10000 &&
+             data.autoGainDb is number && data.autoGainDb >= -24.0 && data.autoGainDb <= 24.0 &&
+             data.waveformBands is string && data.waveformBands.size() <= 12000 &&
+             data.hotCues is list && data.hotCues.size() <= 8 && (data.hotCues.size() == 0 || data.hotCues[0] is map) &&
+             data.savedLoops is list && data.savedLoops.size() <= 8 && (data.savedLoops.size() == 0 || data.savedLoops[0] is map) &&
+             data.playCount is int && data.playCount >= 0 && data.playCount <= 1000000;
+    }
+
+    function isValidPlaylist(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.description is string && data.description.size() <= 240 &&
+             data.trackIds is list && data.trackIds.size() <= 200 && (data.trackIds.size() == 0 || data.trackIds[0] is string) &&
+             data.automixEnabled is bool;
+    }
+
+    function isValidMix(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 36000000 &&
+             data.averageBpm is number && data.averageBpm >= 40.0 && data.averageBpm <= 240.0 &&
+             data.trackTitles is list && data.trackTitles.size() <= 100 && (data.trackTitles.size() == 0 || data.trackTitles[0] is string) &&
+             (!('localWavPath' in data) || data.localWavPath == null || (data.localWavPath is string && data.localWavPath.size() <= 512));
+    }
+
+    // 4. User-Scoped Collections
+    match /users/{userId}/tracks/{trackId} {
+      allow get: if isOwner(userId) && isValidId(trackId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(trackId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'artist', 'genre', 'sourceType',
+                         'artworkKey', 'vjPreset', 'durationMs', 'bpm',
+                         'musicalKey', 'camelotCode', 'beatGridOffsetMs',
+                         'autoGainDb', 'waveformBands', 'hotCues', 'savedLoops',
+                         'playCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'artist', 'genre', 'sourceType',
+                         'mediaUri', 'builtinAssetId', 'artworkKey', 'vjPreset',
+                         'durationMs', 'bpm', 'musicalKey', 'camelotCode',
+                         'beatGridOffsetMs', 'autoGainDb', 'waveformBands',
+                         'hotCues', 'savedLoops', 'playCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidTrack(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(trackId) &&
+                       isValidTrack(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         // Action: Update cues, loops, beatgrid, or analysis metadata
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'hotCues', 'savedLoops', 'bpm', 'musicalKey', 'camelotCode',
+                           'beatGridOffsetMs', 'autoGainDb', 'waveformBands', 'vjPreset', 'updatedAt'
+                         ]) ||
+                         // Action: Increment play count
+                         incoming().diff(existing()).affectedKeys().hasOnly(['playCount', 'updatedAt']) ||
+                         // Action: Edit track tags
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'artist', 'genre', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(trackId);
+    }
+
+    match /users/{userId}/playlists/{playlistId} {
+      allow get: if isOwner(userId) && isValidId(playlistId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(playlistId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'description', 'trackIds',
+                         'automixEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'description', 'trackIds',
+                         'automixEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidPlaylist(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(playlistId) &&
+                       isValidPlaylist(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'description', 'trackIds', 'automixEnabled', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(playlistId);
+    }
+
+    match /users/{userId}/mixes/{mixId} {
+      allow get: if isOwner(userId) && isValidId(mixId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(mixId) &&
+                       incoming().userId == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'durationMs', 'averageBpm',
+                         'trackTitles', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'durationMs', 'averageBpm',
+                         'trackTitles', 'localWavPath', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidMix(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(mixId) &&
+                       isValidMix(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(mixId);
+    }
+  }
+}

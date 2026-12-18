@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "CloudTrack": {
+      "title": "CloudTrack",
+      "description": "Analyzed DJ audio/video track metadata, waveforms, hot cues, and saved loops synced per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "title": { "type": "string", "description": "Track title" },
+        "artist": { "type": "string", "description": "Track artist or producer" },
+        "genre": { "type": "string", "description": "Musical genre" },
+        "sourceType": {
+          "type": "string",
+          "enum": ["BUILTIN_STEM", "LOCAL_AUDIO", "LOCAL_VIDEO"],
+          "description": "Media source backing the track"
+        },
+        "mediaUri": { "type": "string", "description": "Optional persistent device SAF URI for imported files" },
+        "builtinAssetId": { "type": "string", "description": "Optional identifier for starter multi-stem synth track" },
+        "artworkKey": { "type": "string", "description": "Visual artwork identifier" },
+        "vjPreset": { "type": "string", "description": "Default VJ visual shader preset" },
+        "durationMs": { "type": "integer", "description": "Track duration in milliseconds" },
+        "bpm": { "type": "number", "description": "Analyzed beats per minute" },
+        "musicalKey": { "type": "string", "description": "Analyzed musical key name" },
+        "camelotCode": { "type": "string", "description": "Camelot wheel harmonic key code" },
+        "beatGridOffsetMs": { "type": "integer", "description": "First downbeat offset in milliseconds" },
+        "autoGainDb": { "type": "number", "description": "LUFS normalized gain trim in dB" },
+        "waveformBands": { "type": "string", "description": "Compact encoded 3-band RGB waveform peaks" },
+        "hotCues": { "type": "array", "description": "Up to 8 hot cue point maps" },
+        "savedLoops": { "type": "array", "description": "Up to 8 saved loop bracket maps" },
+        "playCount": { "type": "integer", "description": "Number of times loaded/played" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "artist",
+        "genre",
+        "sourceType",
+        "artworkKey",
+        "vjPreset",
+        "durationMs",
+        "bpm",
+        "musicalKey",
+        "camelotCode",
+        "beatGridOffsetMs",
+        "autoGainDb",
+        "waveformBands",
+        "hotCues",
+        "savedLoops",
+        "playCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPlaylist": {
+      "title": "CloudPlaylist",
+      "description": "User-curated DJ crate or Automix playlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "name": { "type": "string", "description": "Crate or playlist name" },
+        "description": { "type": "string", "description": "Crate description" },
+        "trackIds": { "type": "array", "description": "Ordered list of track document IDs" },
+        "automixEnabled": { "type": "boolean", "description": "Whether crate is flagged for Automix" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "name", "description", "trackIds", "automixEnabled", "createdAt", "updatedAt"]
+    },
+    "RecordedMix": {
+      "title": "RecordedMix",
+      "description": "Metadata for a live recorded DJ mix session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID" },
+        "title": { "type": "string", "description": "Mix recording title" },
+        "durationMs": { "type": "integer", "description": "Recorded mix duration in milliseconds" },
+        "averageBpm": { "type": "number", "description": "Average BPM across the set" },
+        "trackTitles": { "type": "array", "description": "Played track titles in order" },
+        "localWavPath": { "type": "string", "description": "Optional local WAV file path on device" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "title", "durationMs", "averageBpm", "trackTitles", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/CloudTrack" },
+      "description": "Per-user DJ track catalog, DSP audio analysis cache, hot cues, and saved loops."
+    },
+    "/users/{userId}/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/CloudPlaylist" },
+      "description": "Per-user DJ crates and Automix playlists."
+    },
+    "/users/{userId}/mixes/{mixId}": {
+      "schema": { "$ref": "#/entities/RecordedMix" },
+      "description": "Per-user recorded DJ set history and local WAV pointers."
+    }
+  }
+}
